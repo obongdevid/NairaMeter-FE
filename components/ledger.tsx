@@ -6,17 +6,25 @@ import type { LedgerEntry } from "@/lib/types";
 interface Props {
   entries: LedgerEntry[];
   loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
   hasMore: boolean;
   onLoadMore: () => void;
   freshId: string | null;
 }
 
-export function Ledger({ entries, loading, hasMore, onLoadMore, freshId }: Props) {
+export function Ledger({ entries, loading, loadingMore, error, hasMore, onLoadMore, freshId }: Props) {
   return (
     <section aria-labelledby="ledger-title" className="rounded-2xl border border-border bg-surface">
       <h2 id="ledger-title" className="border-b border-border px-6 py-4 text-lg font-semibold">
         Transactions
       </h2>
+
+      {error && (
+        <p role="alert" className="border-b border-border bg-danger-soft px-6 py-3 text-sm text-danger">
+          Couldn’t load transactions: {error}
+        </p>
+      )}
 
       {loading && entries.length === 0 ? (
         <div className="space-y-2 p-6">
@@ -76,9 +84,10 @@ export function Ledger({ entries, loading, hasMore, onLoadMore, freshId }: Props
         <div className="border-t border-border p-3 text-center">
           <button
             onClick={onLoadMore}
-            className="rounded-lg px-4 py-1.5 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+            disabled={loadingMore}
+            className="rounded-lg px-4 py-1.5 text-sm font-medium text-accent hover:bg-surface-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
           >
-            Load older
+            {loadingMore ? "Loading…" : "Load older"}
           </button>
         </div>
       )}

@@ -29,6 +29,8 @@ export function useWallet(me: Me) {
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
   const [sessionChargedKobo, setSessionChargedKobo] = useState(0);
   const [freshId, setFreshId] = useState<string | null>(null);
 
@@ -45,7 +47,9 @@ export function useWallet(me: Me) {
         setEntries(page.items);
         setNextCursor(page.nextCursor);
         setSettings(fresh.billing);
+        setLedgerError(null);
       })
+      .catch((e: Error) => !cancelled && setLedgerError(e.message))
       .finally(() => !cancelled && setLedgerLoading(false));
     return () => {
       cancelled = true;
@@ -88,14 +92,22 @@ export function useWallet(me: Me) {
   }, [socket]);
 
   const loadMore = useCallback(async () => {
-    if (!nextCursor) return;
-    const page = await api<LedgerPage>(
-      `/transactions?limit=30&cursor=${encodeURIComponent(nextCursor)}`,
-      { userId: me.id },
-    );
-    setEntries((prev) => [...prev, ...page.items.filter((i) => !prev.some((e) => e.id === i.id))]);
-    setNextCursor(page.nextCursor);
-  }, [nextCursor, me.id]);
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await api<LedgerPage>(
+        `/transactions?limit=30&cursor=${encodeURIComponent(nextCursor)}`,
+        { userId: me.id },
+      );
+      setEntries((prev) => [...prev, ...page.items.filter((i) => !prev.some((e) => e.id === i.id))]);
+      setNextCursor(page.nextCursor);
+      setLedgerError(null);
+    } catch (e) {
+      setLedgerError((e as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [nextCursor, loadingMore, me.id]);
 
   const lastDebit = entries.find((e) => e.type === "DEBIT");
 
@@ -109,6 +121,8 @@ export function useWallet(me: Me) {
     entries,
     freshId,
     ledgerLoading,
+    loadingMore,
+    ledgerError,
     hasMore: nextCursor !== null,
     loadMore,
   };

@@ -42,6 +42,8 @@ function WalletView({ me }: { me: Me }) {
           <Ledger
             entries={w.entries}
             loading={w.ledgerLoading}
+            loadingMore={w.loadingMore}
+            error={w.ledgerError}
             hasMore={w.hasMore}
             onLoadMore={w.loadMore}
             freshId={w.freshId}
