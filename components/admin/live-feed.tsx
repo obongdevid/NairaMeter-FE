@@ -3,11 +3,19 @@
 import { formatNaira } from "@/lib/money";
 import type { FeedItem } from "@/lib/types";
 
-export function LiveFeed({ items }: { items: FeedItem[] }) {
+interface Props {
+  items: FeedItem[];
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+}
+
+export function LiveFeed({ items, hasMore, loadingMore, onLoadMore }: Props) {
   if (items.length === 0) {
     return <p className="p-6 text-sm text-muted">Waiting for activity… debits appear here as they happen.</p>;
   }
   return (
+    <div>
     <ul role="log" aria-live="polite" aria-label="Live activity" className="max-h-[32rem] divide-y divide-border overflow-y-auto">
       {items.map((i) => {
         const credit = i.kind === "TOPUP";
@@ -45,5 +53,17 @@ export function LiveFeed({ items }: { items: FeedItem[] }) {
         );
       })}
     </ul>
+    {hasMore && (
+      <div className="border-t border-border p-3 text-center">
+        <button
+          onClick={onLoadMore}
+          disabled={loadingMore}
+          className="rounded-lg px-4 py-1.5 text-sm font-medium text-accent hover:bg-surface-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {loadingMore ? "Loading…" : "Load older"}
+        </button>
+      </div>
+    )}
+    </div>
   );
 }

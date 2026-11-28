@@ -36,7 +36,7 @@ function rulesSummary(s: BillingSettings) {
 }
 
 function Dashboard({ me }: { me: Me }) {
-  const { users, settings, feed, collectedKobo, loading, error, updateSettings } = useAdmin(me.id);
+  const { users, settings, feed, hasMoreFeed, loadingMore, loadMore, collectedKobo, totalCollectedKobo, loading, error, updateSettings } = useAdmin(me.id);
   const [editing, setEditing] = useState(false);
   const now = useNow(1000);
 
@@ -107,8 +107,9 @@ function Dashboard({ me }: { me: Me }) {
         </button>
       </section>
 
-      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatTile label="Online now" value={String(online)} hint={`of ${users.length} customers`} tone="accent" />
+        <StatTile label="Total collected" value={formatNaira(totalCollectedKobo)} hint="all charges, all users, all time" tone="accent" />
         <StatTile label="Collected live" value={formatNaira(collectedKobo)} hint="since you opened this page" />
         <StatTile label="Held in wallets" value={formatNaira(totalHeld)} hint="across all customers" />
         <StatTile
@@ -139,7 +140,7 @@ function Dashboard({ me }: { me: Me }) {
           <h2 id="activity" className="border-b border-border px-6 py-4 text-lg font-semibold">
             Live activity
           </h2>
-          <LiveFeed items={feed} />
+          <LiveFeed items={feed} hasMore={hasMoreFeed} loadingMore={loadingMore} onLoadMore={loadMore} />
         </section>
       </div>
 

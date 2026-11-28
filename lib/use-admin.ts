@@ -11,7 +11,24 @@ import type {
   TransactionType,
 } from "./types";
 
-const FEED_LIMIT = 100;
+const PAGE_SIZE = 30;
+// Safety cap for a dashboard left open for days; far above one page of history.
+const FEED_LIMIT = 500;
+
+interface TxPage {
+  items: RecentTx[];
+  nextCursor: string | null;
+}
+
+const toFeedItem = (t: RecentTx): FeedItem => ({
+  id: t.id,
+  kind: t.type,
+  userId: t.user.id,
+  name: t.user.name,
+  amountKobo: t.amountKobo,
+  balanceAfterKobo: t.balanceAfterKobo,
+  at: t.createdAt,
+});
 
 interface RecentTx {
   id: string;
@@ -29,6 +46,10 @@ export function useAdmin(adminId: string) {
   const [settings, setSettings] = useState<BillingSettings | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [collectedKobo, setCollectedKobo] = useState(0);
+  // All-time total from the ledger; unlike collectedKobo it survives reloads.
+  const [totalCollectedKobo, setTotalCollectedKobo] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,23 +65,16 @@ export function useAdmin(adminId: string) {
     Promise.all([
       api<BillingSettings>("/admin/billing", { userId: adminId }),
       api<AdminUser[]>("/admin/users", { userId: adminId }),
-      api<RecentTx[]>("/admin/transactions?limit=50", { userId: adminId }),
+      api<TxPage>(`/admin/transactions?limit=${PAGE_SIZE}`, { userId: adminId }),
+      api<{ totalCollectedKobo: number }>("/admin/stats", { userId: adminId }),
     ])
-      .then(([s, u, tx]) => {
+      .then(([s, u, tx, stats]) => {
         if (cancelled) return;
         setSettings(s);
+        setTotalCollectedKobo(stats.totalCollectedKobo);
         setUsers(u);
-        setFeed(
-          tx.map((t) => ({
-            id: t.id,
-            kind: t.type,
-            userId: t.user.id,
-            name: t.user.name,
-            amountKobo: t.amountKobo,
-            balanceAfterKobo: t.balanceAfterKobo,
-            at: t.createdAt,
-          })),
-        );
+        setFeed(tx.items.map(toFeedItem));
+        setNextCursor(tx.nextCursor);
         setError(null);
       })
       .catch((e: Error) => !cancelled && setError(e.message))
@@ -91,6 +105,7 @@ export function useAdmin(adminId: string) {
     }) => {
       patchUser(d.userId, { balanceKobo: d.balanceAfterKobo, lastDebitAt: d.at });
       setCollectedKobo((c) => c + d.amountKobo);
+      setTotalCollectedKobo((c) => c + d.amountKobo);
       pushFeed({
         id: `debit-${d.userId}-${d.at}`,
         kind: "DEBIT",
@@ -136,6 +151,28 @@ export function useAdmin(adminId: string) {
     };
   }, [socket]);
 
+  // The cursor is the DB id of the oldest loaded row, kept separately from the
+  // feed because live items use synthetic ids and are never part of a page.
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await api<TxPage>(
+        `/admin/transactions?limit=${PAGE_SIZE}&cursor=${encodeURIComponent(nextCursor)}`,
+        { userId: adminId },
+      );
+      setFeed((prev) => [
+        ...prev,
+        ...page.items.map(toFeedItem).filter((i) => !prev.some((p) => p.id === i.id)),
+      ]);
+      setNextCursor(page.nextCursor);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [nextCursor, loadingMore, adminId]);
+
   const updateSettings = useCallback(
     async (patch: BillingPatch) => {
       const updated = await api<BillingSettings>("/admin/billing", {
@@ -148,5 +185,17 @@ export function useAdmin(adminId: string) {
     [adminId],
   );
 
-  return { users, settings, feed, collectedKobo, loading, error, updateSettings };
+  return {
+    users,
+    settings,
+    feed,
+    hasMoreFeed: nextCursor !== null,
+    loadingMore,
+    loadMore,
+    collectedKobo,
+    totalCollectedKobo,
+    loading,
+    error,
+    updateSettings,
+  };
 }
